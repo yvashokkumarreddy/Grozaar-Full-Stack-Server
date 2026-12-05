@@ -20,10 +20,32 @@ import paymentsRouter from './route/payments.route.js'
 
 
 const app = express()
+app.use(morgan((tokens, req, res) =>
+  `${tokens.method(req, res)} ${req.path} ${tokens.status(req, res)} ${tokens["response-time"](req, res)} ms`
+))
+const corsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean)
+  : ["https://grozaar.vercel.app"]
+const corsOrigin = (origin, callback) => {
+  if (!origin || corsOrigins.includes(origin)) {
+    return callback(null, true)
+  }
+
+  if (process.env.NODE_ENV !== "production") {
+    try {
+      const { hostname, protocol } = new URL(origin)
+      const isLocalOrigin = ["localhost", "127.0.0.1", "[::1]"].includes(hostname)
+      return callback(null, isLocalOrigin && ["http:", "https:"].includes(protocol))
+    } catch {
+      return callback(null, false)
+    }
+  }
+
+  return callback(null, false)
+}
 app.use(
   cors({
-// frontend orig
-    origin: "https://grozaar.vercel.app", // frontend origin (adjust in prod)
+    origin: corsOrigin,
     credentials: true,
     allowedHeaders: ["Content-Type", "Authorization"],
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
@@ -40,7 +62,7 @@ app.use(helmet({
     crossOriginResourcePolicy : false
 }))
 
-const PORT = 6502 || process.env.PORT 
+const PORT = Number(process.env.PORT) || 6502
 app.get("/healthz",(req,res)=>res.send("ok"))
 app.get("/",(request,response)=>{
     ///server to client
@@ -62,10 +84,6 @@ app.use("/payments",paymentsRouter)
 app.use(express.urlencoded({extended: true}))
 
 
-connectDB().then(()=>{
-    app.listen(PORT,'0.0.0.0',()=>{
-        console.log("Server is running http://0.0.0.0:",PORT)
-    })
-})
+connectDB().then(() => app.listen(PORT, "0.0.0.0"))
 
 

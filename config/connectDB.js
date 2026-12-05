@@ -11,9 +11,9 @@ if(!process.env.MONGODB_URI){
 async function connectDB(){
     try {
         await mongoose.connect(process.env.MONGODB_URI)
-        console.log("connect DB")
+        console.log("MongoDb connected successfully")
     } catch (error) {
-        console.log("Mongodb connect error",error)
+        console.error("MongoDB connection failed:", error)
         process.exit(1)
     }
 }

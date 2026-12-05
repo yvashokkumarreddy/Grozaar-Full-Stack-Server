@@ -88,18 +88,16 @@ export const getCartItemController = async (req, res) => {
     }
     // console.log("cart====>",cart)
 
-    const itemsWithProductDetails = await Promise.all(
-      cart.items.map(async (item) => {
-        const product = await ProductModel.findOne({ productId: item.productId }).lean();
-        return {
-          cartItemId: item.cartItemId,
-          quantity: item.quantity,
-          price: item.price,
-          discount: item.discount,
-          product: product || null,
-        };
-      })
-    );
+    const productIds = [...new Set(cart.items.map((item) => item.productId))];
+    const products = await ProductModel.find({ productId: { $in: productIds } }).lean();
+    const productsById = new Map(products.map((product) => [product.productId, product]));
+    const itemsWithProductDetails = cart.items.map((item) => ({
+      cartItemId: item.cartItemId,
+      quantity: item.quantity,
+      price: item.price,
+      discount: item.discount,
+      product: productsById.get(item.productId) || null,
+    }));
 
     return res.json({
       success: true,

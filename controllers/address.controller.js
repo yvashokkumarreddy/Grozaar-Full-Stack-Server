@@ -33,7 +33,7 @@ export const addAddressController = async(request,response)=>{
         })
 
     } catch (error) {
-        console.log("error+>",error)
+        console.error("Address creation failed:", error)
         return response.status(500).json({
             message : error.message || error,
             error : true,
@@ -46,7 +46,7 @@ export const getAddressController = async(request,response)=>{
     try {
         const userId = request.user.user_id // middleware auth
 
-        const data = await AddressModel.find({ user_id : userId }).sort({ createdAt : -1})
+        const data = await AddressModel.find({ user_id : userId }).sort({ createdAt : -1}).lean()
 
         return response.json({
             data : data,
@@ -67,7 +67,6 @@ export const updateAddressController = async(request,response)=>{
     try {
         const userId = request.user.user_id // middleware auth 
         const { address_id, address_line,city,state,country,pincode, mobile } = request.body 
-        console.log("req_body",request.params)
         const updateAddress = await AddressModel.updateOne({ address_id : address_id, user_id : userId },{
             address_line,
             city,

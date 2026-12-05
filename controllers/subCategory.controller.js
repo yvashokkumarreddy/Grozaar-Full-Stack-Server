@@ -14,7 +14,6 @@ export const AddSubCategoryController = async(request,response,next)=>{
             })
         }
          const lastCategory = await SubCategoryModel.findOne().sort({subCategoryId: -1});
-        console.log("lastCtegory", lastCategory.subCategoryId)
         const sub_category_id = lastCategory?lastCategory.subCategoryId + 1 : 1;
         const payload = {
             name,
@@ -46,7 +45,7 @@ export const AddSubCategoryController = async(request,response,next)=>{
 
 export const getSubCategoryController = async(request,response)=>{
     try {
-        const data = await SubCategoryModel.find().sort({createdAt : -1}).populate('categoryId')
+        const data = await SubCategoryModel.find().sort({createdAt : -1}).populate('categoryId').lean()
         return response.json({
             message : "Sub Category data",
             data : data,
@@ -112,13 +111,11 @@ export const assignSubCategoryIds = async () => {
       // === Map subCategory first ===
       const parentSubCategoryObjectId = product.subCategory?.[0];
       const parentCategoryObjectId = product.category?.[0];
-        console.log(parentCategoryObjectId)
       if (parentSubCategoryObjectId) {
         const subCat = subCategories.find(
           (s) => s._id.toString() === parentSubCategoryObjectId.toString()
         );
         if (subCat) {
-            console.log("inside if subcast",subCat)
           product.subCategoryId = subCat.subCategoryId; // numeric id
           product.categoryId = subCat.categoryId; // inherit from subCat
         }
@@ -143,7 +140,6 @@ export const assignSubCategoryIds = async () => {
        await product.save();
     }
 
-    console.log("✅ Products updated with categoryId, subCategoryId & productId");
   } catch (err) {
     console.error("❌ Error updating products:", err);
   }
@@ -154,7 +150,6 @@ export const assignSubCategoryIds = async () => {
 export const updateSubCategoryController = async (request, response) => {
   try {
     const { subCategoryId, name, image, categoryId } = request.body;
-    console.log("request body",request.body)
     // find using your custom field, not Mongo _id
     const checkSub = await SubCategoryModel.findOne({ subCategoryId });
 

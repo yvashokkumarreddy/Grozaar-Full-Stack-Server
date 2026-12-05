@@ -56,51 +56,63 @@ Vercel / Render – Deployment
 
 Installation
 
-Clone the repository:
+Install dependencies from the repository directory:
 
-git clone https://github.com/yvashokkumarreddy/Grozaar-Full-Stack-Server.git
-
-
-Navigate to the project directory:
-
-cd grozaar-backend
-
-
-Install dependencies:
-
+```powershell
 npm install
+Copy-Item example.env .env
+```
 
 Environment Variables
 
-Create a .env file in the root directory with the following:
+Edit `.env` in the project root. The example uses a local MongoDB instance:
 
-PORT=6502
+```env
+PORT=3000
+CORS_ORIGIN=https://localhost:5134
+MONGODB_URI=mongodb://127.0.0.1:27017/grozaar
+JWT_SECRET=<a-long-random-secret>
+SECRET_KEY_ACCESS_TOKEN=<a-long-random-secret>
+SECRET_KEY_REFRESH_TOKEN=<a-long-random-secret>
+```
 
-MONGO_URI=<your_mongodb_connection_string>
-
-JWT_SECRET=<your_jwt_secret>
-
-EMAIL_HOST=<smtp_host>
-
-EMAIL_PORT=<smtp_port>
-
-EMAIL_USER=<email_address>
-
-EMAIL_PASS=<email_password>
-
-
-Replace <...> with your actual credentials.
+Start MongoDB locally, or replace `MONGODB_URI` with your own MongoDB connection string. Set `CORS_ORIGIN` to the frontend's origin; multiple origins can be comma-separated. The payment, email, and image-upload credentials in `example.env` are only needed when using those integrations.
 
 Running the Project
 
-Development Mode:
+Start the API in development mode:
 
+```powershell
 npm run dev
+```
 
+The API listens on `http://localhost:3000` by default (or the configured `PORT`). Check that it is running at `http://localhost:3000/healthz`.
 
-Production Mode:
+For production, set `NODE_ENV=production` and provide production credentials before starting the server.
 
-npm start
+## Bulk product import
+
+The admin-only `POST /product/import` endpoint accepts a multipart `.xlsx` file in the `file` field. Download the matching workbook from `POST /product/download-template`; it includes `Products`, `Instructions`, and `ReferenceData` sheets. The `categoryId` dropdown shows category names; the `subCategoryId` dropdown shows `Subcategory name (Parent category name)`. `ReferenceData` maps these labels to database IDs. The importer resolves the selected names to IDs and rejects a subcategory that does not belong to the selected category. Numeric IDs can also be entered if a name or label is ambiguous.
+
+Before importing, the admin-only `POST /product/import/validate` endpoint accepts the same multipart workbook and returns row-level `valid`, `skipped`, and `failed` results. It checks database references, duplicates, and Drive image files without creating products or uploading images. The final `/product/import` request revalidates the workbook before creating products.
+
+The product sheet uses these columns: `name`, `description`, `categoryId`, `subCategoryId`, `unit`, `stock`, `price`, `discount`, `more_details`, and `imageFileNames`. `more_details` must be a JSON object; `imageFileNames` must be a JSON array containing exact filenames in the matching Drive product folder. Images are resolved by the path `categoryName/subcategoryName/productName/imageFileName`; folder names must match the selected category, subcategory, and product names exactly. Duplicate image filenames in other product folders are allowed, but duplicate exact filenames inside one product folder are rejected. Blank discount is treated as zero. Discount is a currency amount and cannot exceed price. A duplicate is a case-insensitive product name within the same category and subcategory; duplicates are skipped, never updated.
+
+The importer accepts `.xlsx` workbooks up to 5 MB, with at most 500 non-empty product rows, 10 images per product, and 10 MB per image. It accepts JPEG, PNG, WebP, GIF, and AVIF images. A `207` response means some rows failed; its report identifies every created, skipped, and failed row.
+
+Configure these values in `.env` or your deployment's secret manager:
+
+```env
+GOOGLE_DRIVE_FOLDER_ID=<folder-id>
+GOOGLE_SERVICE_ACCOUNT_EMAIL=<service-account-email>
+GOOGLE_PRIVATE_KEY=<service-account-private-key-with-newlines-as-\n>
+```
+
+Enable the Google Drive API for the service-account project, then share the source folder with `GOOGLE_SERVICE_ACCOUNT_EMAIL` as a Viewer. The folder ID is the value after `/folders/` in its Drive URL. Store the service account private key only as a backend secret; do not commit it. The importer downloads images from Drive and uploads them through the existing Cloudinary integration, saving only Cloudinary HTTPS URLs. Configure the existing `CLODINARY_CLOUD_NAME`, `CLODINARY_API_KEY`, and `CLODINARY_API_SECRET_KEY` settings as well.
+
+For asynchronous imports, configure `REDIS_URL` and start a separate worker with `npm run worker:product-import`. The admin endpoint `POST /product/import/jobs` responds with `202` and a `jobId`; poll `GET /product/import/jobs/:jobId` for progress and the final row report. The API stores queued workbook data in MongoDB and removes it when processing completes. Deploy the worker as a persistent Node.js service with the same MongoDB, Redis, Google Drive, and Cloudinary environment variables as the API. For now, run one worker replica because product IDs are allocated sequentially.
+
+To run the tests, use `npm test`.
 
 API Endpoints 
 User Routes

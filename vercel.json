@@ -1,6 +1,6 @@
 {
     "version" : 2,
-    "name" : "BlinkGo",
+    "name" : "Grozaar",
     "builds" : [
         {
             "src" : "./index.js",

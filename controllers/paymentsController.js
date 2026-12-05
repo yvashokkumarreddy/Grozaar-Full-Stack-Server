@@ -67,7 +67,6 @@ export async function verifyPayment(req, res) {
       addressId,
       paymentMode,
     } = req.body;
-console.log("reponsee",req.body)
     // Verify Razorpay signature
     const body = razorpay_order_id + "|" + razorpay_payment_id;
     const expectedSignature = crypto

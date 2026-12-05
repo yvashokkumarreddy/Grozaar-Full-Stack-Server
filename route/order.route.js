@@ -1,9 +1,17 @@
 import { Router } from 'express'
 import auth from '../middleware/auth.js'
 import {createShippingLabel,getShippingLabelByOrderId, CashOnDeliveryOrderController, deleteOrder, getAllOrdersController, getOrderById, getOrderDetailsController, paymentController, reserveItems, updateOrderStatus, webhookStripe, createOnlineOrder } from '../controllers/order.controller.js'
+import {
+  confirmCheckoutReservationController,
+  reserveCheckoutController,
+  releaseCheckoutReservationController,
+} from '../controllers/checkoutReservation.controller.js'
 
 const orderRouter = Router()
 
+orderRouter.post('/checkout/reservations', auth, reserveCheckoutController)
+orderRouter.post('/checkout/reservations/:idempotencyKey/confirm', auth, confirmCheckoutReservationController)
+orderRouter.post('/checkout/reservations/:idempotencyKey/release', auth, releaseCheckoutReservationController)
 orderRouter.post("/cash-on-delivery",auth,CashOnDeliveryOrderController)
 orderRouter.post('/checkout',paymentController)
 orderRouter.post('/webhook',webhookStripe)

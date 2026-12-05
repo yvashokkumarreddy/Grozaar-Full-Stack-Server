@@ -30,8 +30,6 @@ import uploadImageClodinary from "../utils/uploadImageClodinary.js"
 const uploadImageController = async (req, res) => {
   try {
     const file = req.file;
-    console.log("✅ Request received");
-    console.log("📦 req.file:", file);
 
     if (!file) {
       throw new Error("❌ No file received. Check Multer setup and key name");

@@ -303,8 +303,6 @@ export async function webhookStripe(request,response){
     const event = request.body;
     const endPointSecret = process.env.STRIPE_ENPOINT_WEBHOOK_SECRET_KEY
 
-    console.log("event",event)
-
     // Handle the event
   switch (event.type) {
     case 'checkout.session.completed':
@@ -322,7 +320,6 @@ export async function webhookStripe(request,response){
     
       const order = await OrderModel.insertMany(orderProduct)
 
-        console.log(order)
         if(Boolean(order[0])){
             const removeCartItems = await  UserModel.findByIdAndUpdate(userId,{
                 shopping_cart : []
@@ -331,7 +328,7 @@ export async function webhookStripe(request,response){
         }
       break;
     default:
-      console.log(`Unhandled event type ${event.type}`);
+      console.warn(`Unhandled Stripe event type: ${event.type}`);
   }
 
   // Return a response to acknowledge receipt of the event
@@ -394,7 +391,7 @@ try{
     await AdminOrderModel.deleteOne({order_Id: order_id})
     res.status(200).json({status: 1, data:[{"order_deleted": order_id}]})
   } catch(error){
-    console.log(error)
+    console.error("Order deletion failed:", error)
     next()
   }
 }
@@ -446,35 +443,31 @@ export async function reserveItems(req,res,next){
 export const getOrderById = async (req, res) => {
   try {
     const { orderId ,userId} = req.body;
-console.log("order",userId)
     if (!orderId) {
       return res.status(400).json({
         success: false,
         message: "Order ID is required",
       });
     }
-    const deliverydateship= await ShippingLabelModel.findOne({orderId:orderId})
-    console.log("deliverydateship",deliverydateship)
-  const user = await UserModel.findOne({user_id: userId})
-    // Fetch order and populate both user and product details
-    const order = await AdminOrderModel.findOne({order_Id:orderId})
-      // .populate("orderItems.productId"); // fetch complete product document
-const orderItemsWithDetails = await Promise.all(
-      order.orderItems.map(async (item) => {
-        const product = await ProductModel.findOne({productId: item.productId}).lean();
-        
-        return {
-          ...item,
-          product
-        };
-      })
-    );
+    const [deliverydateship, user, order] = await Promise.all([
+      ShippingLabelModel.findOne({ orderId }).lean(),
+      UserModel.findOne({ user_id: userId }).lean(),
+      AdminOrderModel.findOne({ order_Id: orderId }).lean(),
+    ]);
     if (!order) {
       return res.status(404).json({
         success: false,
         message: "Order not found",
       });
     }
+
+    const productIds = [...new Set(order.orderItems.map((item) => item.productId))];
+    const products = await ProductModel.find({ productId: { $in: productIds } }).lean();
+    const productsById = new Map(products.map((product) => [product.productId, product]));
+    const orderItemsWithDetails = order.orderItems.map((item) => ({
+      ...item,
+      product: productsById.get(item.productId) || null,
+    }));
 
     // Send the full populated document
     res.json({
@@ -497,8 +490,6 @@ const orderItemsWithDetails = await Promise.all(
 export async function updateOrderStatus(req, res) {
   try {
     const { orderId, status,paymentId, deliveryDate } = req.body;
-    console.log("updateOrderStatus payload:", req.body);
-
     // Find order by custom field orderId / order_Id
     const order = await OrderModel.findOne({ orderId: orderId }); 
     const adminOrder = await AdminOrderModel.findOne({ order_Id: orderId });

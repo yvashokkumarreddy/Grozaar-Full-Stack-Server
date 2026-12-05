@@ -16,7 +16,6 @@ export const AddCategoryController = async(request,response)=>{
         }
 
         const lastCategory = await CategoryModel.findOne().sort({categoryId: -1});
-        console.log("lastCtegory", lastCategory.categoryId)
         const category_id = lastCategory?lastCategory.categoryId + 1 : 1;
         // console.log(counter) 
         const addCategory = new CategoryModel({
@@ -54,7 +53,7 @@ export const AddCategoryController = async(request,response)=>{
 export const getCategoryController = async(request,response)=>{
     try {
         
-        const data = await CategoryModel.find().sort({ createdAt : -1 })
+        const data = await CategoryModel.find().sort({ createdAt : -1 }).lean()
 
         return response.json({
             data : data,
@@ -109,7 +108,6 @@ export const assignCategoryIdToExisting = async () => {
         await categories[i].save();
       }
     }
-    console.log("All categories updated with categoryId");
   } catch (err) {
     console.error("Error assigning categoryId:", err);
   }

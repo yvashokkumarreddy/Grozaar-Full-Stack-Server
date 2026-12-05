@@ -12,12 +12,14 @@ import CounterModel from '../models/CounterModel.js'
 import bcryptjs from 'bcryptjs'
 
 
+const findUserByEmail = (email) =>
+  UserModel.findOne({ email }).collation({ locale: "en", strength: 2 })
 
 export const registerUserController = async (req, res) => {
   try {
     const { name, email, password } = req.body;
 
-    if (!name || !email || !password) {
+    if (!name || typeof email !== "string" || !email.trim() || !password) {
       return res.status(400).json({
         message: "Name, email, and password are required",
         error: true,
@@ -25,8 +27,10 @@ export const registerUserController = async (req, res) => {
       });
     }
 
+    const normalizedEmail = email.trim().toLowerCase();
+
     // Check if user already exists
-    const existingUser = await UserModel.findOne({ email });
+    const existingUser = await findUserByEmail(normalizedEmail);
     if (existingUser) {
       return res.status(400).json({
         message: "Email already registered",
@@ -69,7 +73,7 @@ export const registerUserController = async (req, res) => {
     const newUser = new UserModel({
       user_id,
       name,
-      email,
+      email: normalizedEmail,
       password: hashedPassword,
       cartId,
       addressId,
@@ -90,7 +94,7 @@ export const registerUserController = async (req, res) => {
       },
     });
   } catch (error) {
-     console.log("Error =>",error)
+    console.error("User registration failed:", error)
     return res.status(500).json({
       message: error.message || "Internal Server Error",
       error: true,
@@ -140,14 +144,14 @@ export async function loginController(req, res) {
   try {
     const { email, password } = req.body;
 
-    if (!email || !password) {
+    if (typeof email !== "string" || !email.trim() || !password) {
       return res.status(400).json({
         message: "Provide email and password",
         success: false
       });
     }
 
-    const user = await UserModel.findOne({ email });
+    const user = await findUserByEmail(email.trim());
     if (!user) {
       return res.status(400).json({
         message: "User not registered",
@@ -344,7 +348,7 @@ export async function forgotPasswordController(req, res) {
       success: true,
     });
   } catch (error) {
-    console.log(error);
+    console.error("Email verification failed:", error);
     return res.status(500).json({
       message: error.message || error,
       error: true,
@@ -483,7 +487,6 @@ export async function refreshToken(req, res) {
         success: false,
       });
     }
-    console.log("decoded",decoded)
     // handle id from payload
     const userId = decoded.user_id;
     if (!userId) {
@@ -503,7 +506,6 @@ export async function refreshToken(req, res) {
         success: false,
       });
     }
-    console.log(user,"34567898")
     // generate new access token
     const newAccessToken = await generatedAccessToken(user.user_id);
 
@@ -565,11 +567,9 @@ export async function userDetails(request, response) {
 export async function getUsersByIds(req, res) {
   try {
     const { user_id } = req.body;
-// console.log("log req dat",req.body)
     const users = await UserModel.find({ user_id: user_id })
 
    
-console.log(users)
     return res.json({
       message: "Users fetched successfully",
       data: users,

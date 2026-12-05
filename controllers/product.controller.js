@@ -1,55 +1,12 @@
 import ProductModel from "../models/product.model.js";
-import ExcelJS from "exceljs";
-import path from 'path'
-import { fileURLToPath } from "url";
+import CategoryModel from "../models/category.model.js";
+import SubCategoryModel from "../models/subCategory.model.js";
+import { createProductRecord, DuplicateProductError, ProductValidationError } from "../services/product.service.js";
+import { createProductImportTemplate } from "../utils/productImportTemplate.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-export const createProductController = async(request,response,next)=>{
+export const createProductController = async(request,response)=>{
     try {
-        const { 
-            name ,
-            image ,
-            category,
-            subCategory,
-            categoryId,
-            subCategoryId,
-            unit,
-            stock,
-            price,
-            discount,
-            description,
-            more_details,
-        } = request.body 
-
-        if(!name || !image[0]  ||  !unit || !price || !description ){
-            return response.status(400).json({
-                message : "Enter required fields",
-                error : true,
-                success : false
-            })
-        }
-        const lastCategory = await ProductModel.findOne().sort({productId: -1});
-                console.log("lastCtegory", lastCategory.productId)
-                const sub_category_id = lastCategory?lastCategory.productId + 1 : 1;
-        const product = new ProductModel({
-            name ,
-            image ,
-            category,
-            productId: sub_category_id,
-            categoryId,
-            subCategoryId,
-            subCategory,
-            unit,
-            stock,
-            price,
-            discount,
-            description,
-            more_details,
-        });
-
-        const saveProduct = await product.save();
+        const saveProduct = await createProductRecord(request.body);
 
         return response.json({
             message : "Product Created Successfully",
@@ -59,9 +16,23 @@ export const createProductController = async(request,response,next)=>{
         });
 
     } catch (error) {
-        next(error)
+        if (error instanceof ProductValidationError) {
+            return response.status(400).json({
+                message: error.message,
+                error: true,
+                success: false,
+            });
+        }
+        if (error instanceof DuplicateProductError) {
+            return response.status(409).json({
+                message: error.message,
+                error: true,
+                success: false,
+            });
+        }
+        console.error("Product creation failed:", error);
         return response.status(500).json({
-            message : error.message || error,
+            message : "Unable to create product.",
             error : true,
             success : false
         });
@@ -91,7 +62,7 @@ export const getProductController = async(request,response)=>{
         const skip = (page - 1) * limit
 
         const [data,totalCount] = await Promise.all([
-            ProductModel.find(query).sort({createdAt : -1 }).skip(skip).limit(limit)
+            ProductModel.find(query).sort({createdAt : -1 }).skip(skip).limit(limit).lean()
             // .populate('Category')
             ,
             ProductModel.countDocuments(query)
@@ -128,7 +99,7 @@ export const getProductByCategory = async(request,response)=>{
 
         const product = await ProductModel.find({ 
             categoryId :  categoryId 
-        }).limit(15)
+        }).limit(15).lean()
 
         return response.json({
             message : "category product list",
@@ -148,7 +119,6 @@ export const getProductByCategory = async(request,response)=>{
 export const getProductByCategoryAndSubCategory  = async(request,response)=>{
     try {
         const { categoryId,subCategoryId,page,limit } = request.body
-        console.log("LIkjghfh vhgyhf",request.body)
         if(!categoryId || !subCategoryId){
             return response.status(400).json({
                 message : "Provide categoryId and subCategoryId",
@@ -173,7 +143,7 @@ export const getProductByCategoryAndSubCategory  = async(request,response)=>{
         const skip = (page - 1) * limit
 
         const [data,dataCount] = await Promise.all([
-            ProductModel.find(query).sort({createdAt : -1 }).skip(skip).limit(limit),
+            ProductModel.find(query).sort({createdAt : -1 }).skip(skip).limit(limit).lean(),
             ProductModel.countDocuments(query)
         ])
 
@@ -199,9 +169,7 @@ export const getProductByCategoryAndSubCategory  = async(request,response)=>{
 export const  getProductDetails = async(request,response)=>{
     try {
         const { productId } = request.body 
-        console.log(productId,"raestdyfugiop75647867655647564564")
-        const product = await ProductModel.findOne({ productId : Number(productId) })
-        console.log("-=-0-=00=",product)
+        const product = await ProductModel.findOne({ productId : Number(productId) }).lean()
 
         return response.json({
             message : "product details",
@@ -298,7 +266,8 @@ export const searchProduct = async (req, res) => {
       ProductModel.find(query)
         .sort({ createdAt: -1 })
         .skip(skip)
-        .limit(limit),
+        .limit(limit)
+        .lean(),
       ProductModel.countDocuments(query),
     ]);
 
@@ -313,7 +282,7 @@ export const searchProduct = async (req, res) => {
       limit: limit,
     });
   } catch (error) {
-    console.log(error);
+    console.error("Product details request failed:", error);
     return res.status(500).json({
       message: error.message || "Server Error",
       success: false,
@@ -360,55 +329,20 @@ export const searchProduct = async (req, res) => {
 // import path from "path";
 
 // import ExcelJS from "exceljs";
-import CategoryModel from "../models/category.model.js";
-import SubCategoryModel from "../models/subCategory.model.js";
-
 export const downloadProductTemplate = async (req, res) => {
   try {
-    // Fetch categories & subcategories from MongoDB
-    const categories = await CategoryModel.find({}, { categoryId: 1, name: 1 }).lean();
-    const subCategories = await SubCategoryModel.find({}, { SubCategoryId: 1, name: 1 }).lean();
-
-    // Map to simple name arrays for dropdown
-    const categoryNames = categories.map(c => c.name);
-    const subCategoryNames = subCategories.map(s => s.name);
-
-    // Create workbook and worksheet
-    const workbook = new ExcelJS.Workbook();
-    const ws = workbook.addWorksheet("Products");
-
-    // Define columns
-    ws.columns = [
-      { header: "name", key: "name", width: 25 },
-      { header: "price", key: "price", width: 15 },
-      { header: "categoryName", key: "categoryName", width: 25 },
-      { header: "subCategoryName", key: "subCategoryName", width: 25 },
-      { header: "stock", key: "stock", width: 15 },
-      { header: "description", key: "description", width: 30 },
-    ];
-
-    // Apply dropdowns directly in the main sheet (no extra sheets)
-    for (let row = 2; row <= 100; row++) {
-      ws.getCell(`C${row}`).dataValidation = {
-        type: "list",
-        allowBlank: false,
-        formulae: [`"${categoryNames.join(",")}"`], // categoryName dropdown
-      };
-      ws.getCell(`D${row}`).dataValidation = {
-        type: "list",
-        allowBlank: false,
-        formulae: [`"${subCategoryNames.join(",")}"`], // subCategoryName dropdown
-      };
-    }
-
-    // Send Excel file
+    const [categories, subCategories] = await Promise.all([
+      CategoryModel.find({}, { categoryId: 1, name: 1 }).sort({ categoryId: 1 }).lean(),
+      SubCategoryModel.find({}, { subCategoryId: 1, categoryId: 1, name: 1 })
+        .sort({ subCategoryId: 1 })
+        .lean(),
+    ]);
+    const workbookBuffer = await createProductImportTemplate({ categories, subCategories });
     res.setHeader("Content-Disposition", "attachment; filename=ProductImportTemplate.xlsx");
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    await workbook.xlsx.write(res);
-    res.end();
-
+    return res.send(workbookBuffer);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Server error" });
+    console.error("Template download failed:", err);
+    return res.status(500).json({ message: "Unable to generate product import template." });
   }
 };
