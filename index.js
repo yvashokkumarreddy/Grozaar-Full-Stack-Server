@@ -14,76 +14,89 @@ import productRouter from './route/product.route.js'
 import cartRouter from './route/cart.route.js'
 import addressRouter from './route/address.route.js'
 import orderRouter from './route/order.route.js'
-// import payments from 'razorpay/dist/types/payments.js/.'
 import paymentsRouter from './route/payments.route.js'
 
-
-
 const app = express()
+
+// Trust Render's reverse proxy (important for secure cookies & headers in production)
+app.set("trust proxy", 1)
+
+// Single clean request logger
 app.use(morgan((tokens, req, res) =>
   `${tokens.method(req, res)} ${req.path} ${tokens.status(req, res)} ${tokens["response-time"](req, res)} ms`
 ))
-const corsOrigins = process.env.CORS_ORIGIN
-  ? process.env.CORS_ORIGIN.split(",").map((origin) => origin.trim()).filter(Boolean)
-  : ["https://grozaar.vercel.app"]
-const corsOrigin = (origin, callback) => {
-  if (!origin || corsOrigins.includes(origin)) {
-    return callback(null, true)
-  }
 
-  if (process.env.NODE_ENV !== "production") {
-    try {
-      const { hostname, protocol } = new URL(origin)
-      const isLocalOrigin = ["localhost", "127.0.0.1", "[::1]"].includes(hostname)
-      return callback(null, isLocalOrigin && ["http:", "https:"].includes(protocol))
-    } catch {
-      return callback(null, false)
+// Always allow production frontend + any extra origins from CORS_ORIGIN env var
+const envOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN
+      .split(",")
+      .map((origin) => origin.trim().replace(/^["']|["']$/g, "").replace(/\/$/, ""))
+      .filter(Boolean)
+  : []
+
+const corsOrigins = Array.from(new Set([
+  "https://grozaar.vercel.app",
+  ...envOrigins,
+]))
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    // Allow requests with no origin (curl, Postman, mobile apps, server-to-server)
+    if (!origin) return callback(null, true)
+
+    const normalizedOrigin = origin.replace(/\/$/, "")
+    if (corsOrigins.includes(normalizedOrigin)) {
+      return callback(null, true)
     }
-  }
 
-  return callback(null, false)
-}
-app.use(
-  cors({
-    origin: corsOrigin,
-    credentials: true,
-    allowedHeaders: ["Content-Type", "Authorization"],
-    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  })
-);
+    if (process.env.NODE_ENV !== "production") {
+      try {
+        const { hostname, protocol } = new URL(normalizedOrigin)
+        const isLocalOrigin = ["localhost", "127.0.0.1", "[::1]"].includes(hostname)
+        return callback(null, isLocalOrigin && ["http:", "https:"].includes(protocol))
+      } catch {
+        return callback(null, false)
+      }
+    }
 
-app.use(express.json())
-app.use(cookieParser())
-app.use(morgan())
-if (process.env.NODE_ENV === "production") {
-  app.use(morgan("dev"));
+    // Log rejected origins in Render logs so you can spot mismatches immediately
+    console.warn(`Blocked by CORS: ${origin} | Allowed: ${corsOrigins.join(", ")}`)
+    return callback(null, false)
+  },
+  credentials: true,
+  allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
 }
+
+// 1. Apply CORS before Helmet, body parsers, and routes
+app.use(cors(corsOptions))
+
+// 2. Security & body-parsing middleware
 app.use(helmet({
-    crossOriginResourcePolicy : false
+  crossOriginResourcePolicy: false,
 }))
+app.use(express.json())
+app.use(express.urlencoded({ extended: true }))
+app.use(cookieParser())
 
+// 3. Health & root routes
 const PORT = Number(process.env.PORT) || 6502
-app.get("/healthz",(req,res)=>res.send("ok"))
-app.get("/",(request,response)=>{
-    ///server to client
-    response.json({
-        message : "Server is running " + PORT
-    })
+app.get("/healthz", (req, res) => res.send("ok"))
+app.get("/", (request, response) => {
+  response.json({
+    message: "Server is running " + PORT
+  })
 })
 
-app.use('/user',userRouter)
-app.use("/category",categoryRouter)
-app.use("/file",uploadRouter)
-app.use("/subcategory",subCategoryRouter)
-app.use("/product",productRouter)
-app.use("/cart",cartRouter)
-app.use("/address",addressRouter)
+// 4. API routes
+app.use('/user', userRouter)
+app.use("/category", categoryRouter)
+app.use("/file", uploadRouter)
+app.use("/subcategory", subCategoryRouter)
+app.use("/product", productRouter)
+app.use("/cart", cartRouter)
+app.use("/address", addressRouter)
 app.use("/order", orderRouter)
-app.use("/payments",paymentsRouter)
-
-app.use(express.urlencoded({extended: true}))
-
+app.use("/payments", paymentsRouter)
 
 connectDB().then(() => app.listen(PORT, "0.0.0.0"))
-
-
